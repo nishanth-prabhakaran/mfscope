@@ -23,6 +23,7 @@ export type Database = {
           is_active: boolean
           note: string | null
         }
+        ComputedFields: never
         Insert: {
           added_by?: string | null
           created_at?: string
@@ -50,6 +51,7 @@ export type Database = {
           resource: string | null
           status_code: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -75,6 +77,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -96,6 +99,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -116,7 +120,7 @@ export type Database = {
     }
     Functions: {
       claim_access: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           allowed: boolean
           is_owner: boolean
