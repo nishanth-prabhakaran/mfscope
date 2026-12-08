@@ -103,6 +103,33 @@ export function calculateRollingReturns(rows: NavRow[], years: RollingYears): Ro
   return out;
 }
 
+/** Subtracts benchmark rolling CAGR from each fund window, allowing 10 calendar days for market holidays. */
+export function calculateRollingExcessReturns(
+  fundSeries: RollingSeriesPoint[],
+  benchmarkSeries: RollingSeriesPoint[],
+): RollingSeriesPoint[] {
+  if (!fundSeries.length || !benchmarkSeries.length) return [];
+
+  const benchmarkByTime = new Map(benchmarkSeries.map((point) => [point.t, point.cagr]));
+  const out: RollingSeriesPoint[] = [];
+
+  for (const fundPoint of fundSeries) {
+    let benchmarkCagr = benchmarkByTime.get(fundPoint.t);
+    if (benchmarkCagr == null) {
+      for (let days = 1; days <= 10 && benchmarkCagr == null; days++) {
+        benchmarkCagr =
+          benchmarkByTime.get(fundPoint.t - days * DAY) ??
+          benchmarkByTime.get(fundPoint.t + days * DAY);
+      }
+    }
+    if (benchmarkCagr != null) {
+      out.push({ ...fundPoint, cagr: fundPoint.cagr - benchmarkCagr });
+    }
+  }
+
+  return out;
+}
+
 export function rollingStats(series: RollingSeriesPoint[], period: RollingYears): RollingStats {
   const xs = series.map((p) => p.cagr * 100);
   if (!xs.length) {

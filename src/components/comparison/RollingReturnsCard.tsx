@@ -11,7 +11,11 @@ import {
   ReferenceLine,
 } from "recharts";
 import { Card } from "@/components/ui/card";
-import { calculateRollingReturns, rollingStats } from "@/lib/calculators";
+import {
+  calculateRollingExcessReturns,
+  calculateRollingReturns,
+  rollingStats,
+} from "@/lib/calculators";
 import type { NormalizedScheme, RollingYears, RollingStats, NavRow } from "@/types/mf";
 import { colorFor, csvEscape, downloadFile, fmtDateShort, fmtNum } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -49,6 +53,7 @@ export function RollingReturnsCard({
   const setPeriod = onPeriodChange;
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const [showPeer, setShowPeer] = useState(true);
+  const [comparisonMode, setComparisonMode] = useState<"funds" | "excess">("funds");
   const chartRef = useMemo(() => ({ current: null as HTMLDivElement | null }), []);
 
   const rolling = useMemo(() => {
@@ -68,18 +73,29 @@ export function RollingReturnsCard({
     [benchmarkRows, period],
   );
 
+  const displayedRolling = useMemo(
+    () =>
+      comparisonMode === "excess"
+        ? rolling.map((r) => ({
+            ...r,
+            series: calculateRollingExcessReturns(r.series, benchSeries),
+          }))
+        : rolling,
+    [rolling, benchSeries, comparisonMode],
+  );
+
   // Build unified chart data by date. Sample to keep it fast.
   const chartData = useMemo(() => {
     const times = new Set<number>();
-    for (const r of rolling) for (const p of r.series) times.add(p.t);
+    for (const r of displayedRolling) for (const p of r.series) times.add(p.t);
     const sorted = [...times].sort((a, b) => a - b);
     const stride = Math.max(1, Math.floor(sorted.length / 400));
     const sampled = sorted.filter((_, i) => i % stride === 0);
-    const visible = rolling.filter((r) => !hidden.has(r.code));
+    const visible = displayedRolling.filter((r) => !hidden.has(r.code));
     const benchMap = new Map(benchSeries.map((p) => [p.t, p.cagr * 100]));
     return sampled.map((t) => {
       const row: Record<string, number | string> = { t, date: fmtDateShort(t) };
-      for (const r of rolling) {
+      for (const r of displayedRolling) {
         const p = r.series.find((x) => x.t === t);
         if (p) row[`s${r.code}`] = +(p.cagr * 100).toFixed(2);
       }
@@ -94,7 +110,7 @@ export function RollingReturnsCard({
         row.peerMed = +median(vals).toFixed(2);
       }
       // Benchmark rolling CAGR at nearest available window (within 10 days)
-      if (benchMap.size) {
+      if (comparisonMode === "funds" && benchMap.size) {
         let bv = benchMap.get(t);
         if (bv == null) {
           for (let d = 1; d <= 10 && bv == null; d++) {
@@ -105,7 +121,7 @@ export function RollingReturnsCard({
       }
       return row;
     });
-  }, [rolling, hidden, benchSeries]);
+  }, [displayedRolling, hidden, benchSeries, comparisonMode]);
 
   // Peer aggregate summary stats
   const peerStats = useMemo(() => {
@@ -138,15 +154,28 @@ export function RollingReturnsCard({
   };
 
   const exportCsv = () => {
-    const header = ["Date", ...schemes.map((s) => s.name)].map(csvEscape).join(",");
+    const fundHeaders = schemes.map((s) =>
+      comparisonMode === "excess"
+        ? `${s.name} excess vs ${benchmarkLabel ?? "benchmark"}`
+        : s.name,
+    );
+    const headerValues = ["Date", ...fundHeaders];
+    if (comparisonMode === "funds" && benchSeries.length > 0) {
+      headerValues.push(`${benchmarkLabel ?? "Benchmark"} rolling CAGR`);
+    }
+    const header = headerValues.map(csvEscape).join(",");
     const rows = chartData.map((r) => {
       const vals = schemes.map((s) => {
         const v = r[`s${s.code}`];
         return typeof v === "number" ? v : "";
       });
+      if (comparisonMode === "funds" && benchSeries.length > 0) {
+        vals.push(typeof r.bench === "number" ? r.bench : "");
+      }
       return [r.date, ...vals].map(csvEscape).join(",");
     });
-    downloadFile(`rolling-${period}y-returns.csv`, [header, ...rows].join("\n"), "text/csv");
+    const suffix = comparisonMode === "excess" ? "excess-vs-benchmark" : "returns";
+    downloadFile(`rolling-${period}y-${suffix}.csv`, [header, ...rows].join("\n"), "text/csv");
   };
 
   const exportPng = async () => {
@@ -157,7 +186,8 @@ export function RollingReturnsCard({
     const dataUrl = await toPng(chartRef.current, { backgroundColor: exportBg, pixelRatio: 2 });
     const a = document.createElement("a");
     a.href = dataUrl;
-    a.download = `rolling-${period}y-returns.png`;
+    const suffix = comparisonMode === "excess" ? "excess-vs-benchmark" : "returns";
+    a.download = `rolling-${period}y-${suffix}.png`;
     a.click();
   };
 
@@ -165,12 +195,34 @@ export function RollingReturnsCard({
     <Card className="p-4 sm:p-5 card-glow">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h3 className="font-display text-base sm:text-lg font-semibold">Rolling CAGR Returns</h3>
+          <h3 className="font-display text-base sm:text-lg font-semibold">
+            {comparisonMode === "excess" ? "Rolling Excess Returns vs Benchmark" : "Rolling CAGR Returns"}
+          </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Every possible {period}-year rolling window across the full NAV history.
+            {comparisonMode === "excess"
+              ? `Fund CAGR minus ${benchmarkLabel ?? "benchmark"} CAGR for every rolling window.`
+              : `Every possible ${period}-year rolling window across the full NAV history.`}
           </p>
         </div>
         <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:justify-end sm:overflow-visible sm:px-0 sm:pb-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              size="sm"
+              variant={comparisonMode === "funds" ? "secondary" : "outline"}
+              onClick={() => setComparisonMode("funds")}
+            >
+              Fund + benchmark
+            </Button>
+            <Button
+              size="sm"
+              variant={comparisonMode === "excess" ? "secondary" : "outline"}
+              disabled={!benchSeries.length}
+              title={benchSeries.length ? undefined : "No benchmark data is available"}
+              onClick={() => setComparisonMode("excess")}
+            >
+              Excess vs benchmark
+            </Button>
+          </div>
           <div className="flex gap-1 rounded-lg border border-border/60 p-1 bg-card/60">
             {PERIODS.map((p) => (
               <button
@@ -327,7 +379,7 @@ export function RollingReturnsCard({
                   connectNulls
                 />
               )}
-              {benchmarkRows && benchmarkRows.length > 0 && benchSeries.length > 0 && (
+          {comparisonMode === "funds" && benchmarkRows && benchmarkRows.length > 0 && benchSeries.length > 0 && (
                 <Line
                   type="monotone"
                   dataKey="bench"

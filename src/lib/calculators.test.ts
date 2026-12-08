@@ -4,6 +4,7 @@ import {
   calculateXIRR,
   simulateSIP,
   calculateRollingReturns,
+  calculateRollingExcessReturns,
   rollingStats,
   drawdownSeries,
   maxDrawdown,
@@ -108,6 +109,28 @@ describe("calculateRollingReturns / rollingStats", () => {
     expect(stats.min).toBeLessThanOrEqual(stats.max);
     expect(stats.median).toBeGreaterThanOrEqual(stats.min);
     expect(stats.median).toBeLessThanOrEqual(stats.max);
+  });
+});
+
+describe("calculateRollingExcessReturns", () => {
+  it("subtracts the nearest benchmark rolling CAGR from each fund window", () => {
+    const excess = calculateRollingExcessReturns(
+      [{ t: 100 * DAY, cagr: 0.14, startT: 0 }],
+      [{ t: 102 * DAY, cagr: 0.1, startT: 0 }],
+    );
+
+    expect(excess).toHaveLength(1);
+    expect(excess[0]?.cagr).toBeCloseTo(0.04, 8);
+    expect(excess[0]?.t).toBe(100 * DAY);
+  });
+
+  it("omits fund windows without a benchmark point within ten days", () => {
+    const excess = calculateRollingExcessReturns(
+      [{ t: 100 * DAY, cagr: 0.14, startT: 0 }],
+      [{ t: 111 * DAY, cagr: 0.1, startT: 0 }],
+    );
+
+    expect(excess).toHaveLength(0);
   });
 });
 
