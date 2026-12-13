@@ -117,9 +117,10 @@ export function calculateRollingExcessReturns(
     let benchmarkCagr = benchmarkByTime.get(fundPoint.t);
     if (benchmarkCagr == null) {
       for (let days = 1; days <= 10 && benchmarkCagr == null; days++) {
-        benchmarkCagr =
-          benchmarkByTime.get(fundPoint.t - days * DAY) ??
-          benchmarkByTime.get(fundPoint.t + days * DAY);
+        const earlier = benchmarkByTime.get(fundPoint.t - days * DAY);
+        const later = benchmarkByTime.get(fundPoint.t + days * DAY);
+        // Within each distance, prefer the earlier date if both are available.
+        benchmarkCagr = earlier ?? later;
       }
     }
     if (benchmarkCagr != null) {

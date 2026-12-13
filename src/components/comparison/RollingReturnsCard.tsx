@@ -63,10 +63,6 @@ export function RollingReturnsCard({
     }));
   }, [schemes, period]);
 
-  const stats: (RollingStats & { code: number; name: string })[] = useMemo(() => {
-    return rolling.map((r) => ({ ...rollingStats(r.series, period), code: r.code, name: r.name }));
-  }, [rolling, period]);
-
   const benchSeries = useMemo(
     () =>
       benchmarkRows && benchmarkRows.length ? calculateRollingReturns(benchmarkRows, period) : [],
@@ -83,6 +79,14 @@ export function RollingReturnsCard({
         : rolling,
     [rolling, benchSeries, comparisonMode],
   );
+
+  const stats: (RollingStats & { code: number; name: string })[] = useMemo(() => {
+    return displayedRolling.map((r) => ({
+      ...rollingStats(r.series, period),
+      code: r.code,
+      name: r.name,
+    }));
+  }, [displayedRolling, period]);
 
   // Build unified chart data by date. Sample to keep it fast.
   const chartData = useMemo(() => {
@@ -424,17 +428,17 @@ export function RollingReturnsCard({
             <tr className="border-b border-border/60">
               <th className="text-left font-medium py-2 pr-3">Fund</th>
               <th className="text-right font-medium">Windows</th>
-              <th className="text-right font-medium">Min</th>
-              <th className="text-right font-medium">Avg</th>
-              <th className="text-right font-medium">Median</th>
-              <th className="text-right font-medium">Max</th>
+              <th className="text-right font-medium">{comparisonMode === "excess" ? "Min excess" : "Min"}</th>
+              <th className="text-right font-medium">{comparisonMode === "excess" ? "Avg excess" : "Avg"}</th>
+              <th className="text-right font-medium">{comparisonMode === "excess" ? "Median excess" : "Median"}</th>
+              <th className="text-right font-medium">{comparisonMode === "excess" ? "Max excess" : "Max"}</th>
               <th className="text-right font-medium">Std σ</th>
               <th className="text-right font-medium">P5</th>
               <th className="text-right font-medium">P25</th>
               <th className="text-right font-medium">P75</th>
               <th className="text-right font-medium">P95</th>
-              <th className="text-right font-medium">Pos %</th>
-              <th className="text-right font-medium">Current</th>
+              <th className="text-right font-medium">{comparisonMode === "excess" ? "Outperform %" : "Pos %"}</th>
+              <th className="text-right font-medium">{comparisonMode === "excess" ? "Current excess" : "Current"}</th>
             </tr>
           </thead>
           <tbody>

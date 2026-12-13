@@ -132,6 +132,18 @@ describe("calculateRollingExcessReturns", () => {
 
     expect(excess).toHaveLength(0);
   });
+
+  it("uses the closest benchmark date when points exist on both sides", () => {
+    const excess = calculateRollingExcessReturns(
+      [{ t: 100 * DAY, cagr: 0.14, startT: 0 }],
+      [
+        { t: 98 * DAY, cagr: 0.1, startT: 0 },
+        { t: 101 * DAY, cagr: 0.09, startT: 0 },
+      ],
+    );
+
+    expect(excess[0]?.cagr).toBeCloseTo(0.05, 8);
+  });
 });
 
 describe("drawdown", () => {
